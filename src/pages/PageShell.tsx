@@ -1,9 +1,17 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 
-export default function PageShell({ title, children }: { title: string; children?: ReactNode }) {
+interface PageShellProps {
+  title?: string
+  wide?: boolean
+  children?: ReactNode
+}
+
+export default function PageShell({ title, wide = false, children }: PageShellProps) {
   return (
-    <main className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-5 p-5 text-lg">
-      <h1 className="text-3xl font-bold">{title}</h1>
+    <main className={`mx-auto flex min-h-svh flex-col gap-5 p-4 pb-8 text-lg ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>
+      <Link to="/" className="self-start py-2 font-pixel text-sm text-gold">SIN PISTAS</Link>
+      {title && <h1 className="text-2xl font-extrabold sm:text-3xl">{title}</h1>}
       {children}
     </main>
   )

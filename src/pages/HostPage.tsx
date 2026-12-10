@@ -1,95 +1,94 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router'
 import BattleScene from '../features/battle/BattleScene.tsx'
+import AnswerOptions from '../features/game/AnswerOptions.tsx'
 import FinalAudit from '../features/game/FinalAudit.tsx'
 import Ranking from '../features/game/Ranking.tsx'
+import TimerBar from '../features/game/TimerBar.tsx'
 import { useGame } from '../features/game/useGame.ts'
+import { useHostControls } from '../features/game/useHostControls.ts'
 import { useSecondsLeft } from '../features/game/useSecondsLeft.ts'
-import { nextQuestion, revealQuestion, startGame } from '../lib/api.ts'
+import ReplayButtons from '../features/history/ReplayButtons.tsx'
+import RoomAnswers from '../features/history/RoomAnswers.tsx'
+import { startGame, startSoloGame } from '../lib/api.ts'
+import type { Player } from '../lib/types.ts'
 import PageShell from './PageShell.tsx'
+
+/** En el proyector la sala golpea si al menos alguien acertó. */
+const roomResult = (players: Player[]) =>
+  players.some((player) => player.last_result === 'crit' || player.last_result === 'hit') ? 'hit' : 'miss'
 
 export default function HostPage({ code }: { code: string }) {
   const { game, error, refresh, notMember } = useGame(code)
   const secondsLeft = useSecondsLeft(game)
-  const [busy, setBusy] = useState(false)
-  const [actionError, setActionError] = useState('')
-
-  const roomId = game?.room.id
-  const index = game?.room.current_index
   const isHost = game !== undefined && game.userId === game.room.host_id
-  const everyoneAnswered = game !== undefined && game.progress.answers >= game.progress.participants
-  const shouldReveal = isHost && secondsLeft !== null && (secondsLeft === 0 || everyoneAnswered)
-
-  // reveal_question es idempotente y el servidor comprueba el tiempo: reintentar es seguro.
-  useEffect(() => {
-    if (!shouldReveal || roomId === undefined || index === undefined) return
-    const reveal = () => void revealQuestion(roomId, index).then(refresh, () => undefined)
-    reveal()
-    const timer = setInterval(reveal, 1000)
-    return () => clearInterval(timer)
-  }, [shouldReveal, roomId, index, refresh])
+  const controls = useHostControls({ game, secondsLeft, refresh, enabled: isHost && !game.room.is_solo })
 
   if (notMember || (game && !isHost)) return <PageShell title="Esta sala no es tuya" />
   if (!game) return <PageShell title={error || 'Cargando…'} />
+  if (game.room.is_solo) return <Navigate to={`/j/${game.room.code}`} replace />
 
   const { room, players, question, progress } = game
-  const joinUrl = `${window.location.origin}/j/${room.code}`
-
-  async function act(action: () => Promise<void>) {
-    setBusy(true)
-    setActionError('')
-    try {
-      await action()
-      await refresh()
-    } catch {
-      setActionError('No se pudo continuar. Inténtalo otra vez.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const isReveal = room.status === 'reveal'
 
   return (
-    <PageShell title={room.topic}>
-      {(error || actionError) && <p role="alert" className="text-bad">{actionError || error}</p>}
+    <PageShell title={room.topic} wide>
+      {(error || controls.error) && <p role="alert" className="text-bad">{controls.error || error}</p>}
 
       {room.status === 'lobby' && (
-        <>
-          <div className="self-center rounded-lg bg-white p-4"><QRCodeSVG value={joinUrl} size={240} /></div>
-          <p className="text-center text-5xl font-bold tracking-widest">{room.code}</p>
-          <p className="text-center">{room.question_count} preguntas · {room.seconds} s · {room.max_hearts} corazones</p>
-          <p className="text-center">{players.map((p) => p.nickname).join(' · ') || 'Esperando jugadores…'}</p>
-          <button className="btn" disabled={busy || players.length === 0} onClick={() => void act(() => startGame(room.id))}>
-            Empezar ({players.length})
-          </button>
-        </>
+        <div className="grid gap-5 md:grid-cols-2">
+          <section className="panel flex flex-col items-center gap-4 text-center">
+            <p className="font-bold">Escanea para jugar</p>
+            <div className="bg-white p-4">
+              <QRCodeSVG value={`${window.location.origin}/j/${room.code}`} size={240} title="Código QR para entrar" />
+            </div>
+            <p className="font-pixel text-3xl text-gold">{room.code}</p>
+          </section>
+          <section className="panel flex flex-col gap-4">
+            <p>{room.question_count} preguntas · {room.seconds} s cada una · {room.max_hearts} corazones</p>
+            <h2 className="heading">Jugadores: {players.length}</h2>
+            <ul className="flex flex-1 flex-wrap content-start gap-2">
+              {players.map((player) => (
+                <li key={player.id} className="anim-pop h-fit bg-panel-light px-3 py-1 font-semibold">{player.nickname}</li>
+              ))}
+              {players.length === 0 && <li className="opacity-80">Esperando a que alguien entre…</li>}
+            </ul>
+            <button className="btn" disabled={controls.busy || players.length === 0}
+              onClick={() => void controls.act(() => startGame(room.id))}>
+              Empezar
+            </button>
+            {players.length === 0 && (
+              <button className="btn btn-secondary" disabled={controls.busy}
+                onClick={() => void controls.act(() => startSoloGame(room.code))}>
+                Jugar solo
+              </button>
+            )}
+          </section>
+        </div>
       )}
 
       {room.status !== 'lobby' && (
-        <BattleScene eventId={room.reveal_event_id} monster={room.monster} monsterHp={room.monster_hp} isHit={isReveal} />
+        <BattleScene eventId={room.reveal_event_id} monster={room.monster} monsterHp={room.monster_hp}
+          result={isReveal ? roomResult(players) : null} />
       )}
 
       {(room.status === 'question' || isReveal) && question && (
         <>
-          <p>Pregunta {room.current_index + 1} de {room.question_count}</p>
-          <h2 className="text-2xl font-bold">{question.text}</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {question.options.map((option, i) => (
-              <li key={option} className={`rounded-lg p-4 ${i === room.revealed_correct_index ? 'bg-good text-night' : 'bg-panel'}`}>
-                {option}
-              </li>
-            ))}
-          </ul>
-          {room.status === 'question' && (
-            <p className="text-center text-2xl">{secondsLeft} s · {progress.answers}/{progress.participants} respondieron</p>
-          )}
+          {secondsLeft !== null && <TimerBar secondsLeft={secondsLeft} total={room.seconds} />}
+          <div>
+            <p className="opacity-80">
+              Pregunta {room.current_index + 1} de {room.question_count}
+              {!isReveal && ` · ${progress.answers} de ${progress.participants} respondieron`}
+            </p>
+            <h2 className="text-2xl font-extrabold sm:text-4xl">{question.text}</h2>
+          </div>
+          <AnswerOptions options={question.options} choice={null} correctIndex={room.revealed_correct_index} />
           {isReveal && (
             <>
-              <p>{room.revealed_explanation}</p>
+              <p className="panel">{room.revealed_explanation}</p>
               <Ranking players={players} limit={5} />
-              <button className="btn" disabled={busy} onClick={() => void act(() => nextQuestion(room.id, room.current_index))}>
-                {room.current_index + 1 >= room.question_count ? 'Ver resultados' : 'Siguiente'}
+              <button className="btn sticky bottom-4" disabled={controls.busy} onClick={() => void controls.next()}>
+                {room.current_index + 1 >= room.question_count ? 'Ver resultados' : 'Siguiente pregunta'}
               </button>
             </>
           )}
@@ -98,9 +97,16 @@ export default function HostPage({ code }: { code: string }) {
 
       {room.status === 'finished' && (
         <>
-          <h2 className="text-2xl font-bold">Podio</h2>
+          <h2 className="heading">Podio</h2>
           <Ranking players={players} />
-          <FinalAudit roomId={room.id} />
+          <RoomAnswers roomId={room.id} />
+          <FinalAudit roomId={room.id} view="host" />
+          {room.quiz_id && (
+            <section className="space-y-3">
+              <h2 className="heading">Repetir esta trivia</h2>
+              <ReplayButtons quizId={room.quiz_id} />
+            </section>
+          )}
         </>
       )}
     </PageShell>

@@ -1,30 +1,68 @@
 @import 'tailwindcss';
 
 @theme {
+  --font-sans: 'Rubik', system-ui, sans-serif;
+  --font-pixel: 'Press Start 2P', monospace;
   --color-night: #0b1026;
-  --color-panel: #182046;
+  --color-panel: #18224d;
+  --color-panel-light: #26336b;
   --color-cream: #f4ead5;
-  --color-good: #3ddc84;
-  --color-bad: #ff5d5d;
+  --color-gold: #ffcb3d;
+  --color-good: #4ade80;
+  --color-bad: #ff6b6b;
+  --color-option-a: #5b9dff;
+  --color-option-b: #c08bff;
+  --color-option-c: #ffb547;
+  --color-option-d: #3fd6c4;
 }
 
 body {
-  @apply min-h-svh bg-night text-cream antialiased;
+  @apply min-h-svh bg-night font-sans text-cream antialiased;
+  background-image:
+    radial-gradient(#f4ead52e 1.5px, transparent 1.5px),
+    radial-gradient(#5b9dff3d 1.5px, transparent 1.5px),
+    linear-gradient(#0b1026, #1a1f55 70%, #123a5c);
+  background-size: 90px 90px, 140px 140px, 100% 100%;
+  background-position: 0 0, 45px 70px, 0 0;
+  background-attachment: fixed;
 }
 
-.btn {
-  @apply rounded-lg bg-cream px-5 py-3 font-bold text-night disabled:opacity-50;
+:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 3px;
 }
 
-.field {
-  @apply w-full rounded-lg border-2 border-cream bg-panel px-4 py-3;
+@layer components {
+  .panel {
+    @apply border-4 border-cream bg-panel p-5 shadow-[6px_6px_0_#0006];
+  }
+  .btn {
+    @apply inline-block cursor-pointer border-4 border-night bg-gold px-5 py-3 text-center font-extrabold text-night shadow-[0_6px_0_#a8741a] transition hover:brightness-110 active:translate-y-1.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply bg-cream shadow-[0_6px_0_#8f8468];
+  }
+  .field {
+    @apply w-full border-4 border-cream bg-night px-4 py-3 placeholder:text-cream/50;
+  }
+  .heading {
+    @apply font-pixel text-lg leading-relaxed text-gold sm:text-xl;
+  }
 }
 
-@keyframes battle-shake {
-  20%, 60% { transform: translateX(-8px); filter: brightness(2); }
-  40%, 80% { transform: translateX(8px); }
+@keyframes bob { 50% { transform: translateY(-6px); } }
+@keyframes shake {
+  20%, 60% { transform: translateX(-10px); filter: brightness(2.2); }
+  40%, 80% { transform: translateX(10px); }
 }
+@keyframes lunge-right { 40% { transform: translateX(45px); } }
+@keyframes lunge-left { 40% { transform: translateX(-45px); } }
+@keyframes pop { from { transform: scale(0.85); opacity: 0; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .battle-shake { animation: battle-shake 0.5s 2; }
+  .anim-bob { animation: bob 1.6s steps(4) infinite; }
+  .anim-shake { animation: shake 0.5s 0.25s 2; }
+  .anim-lunge-right { animation: lunge-right 0.6s; }
+  .anim-lunge-left { animation: lunge-left 0.6s; }
+  .anim-pop { animation: pop 0.3s ease-out; }
 }

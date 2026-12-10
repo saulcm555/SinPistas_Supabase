@@ -1,5 +1,5 @@
 import { getSupabase } from './supabase.ts'
-import type { GameState, Player, Question, QuestionResult, Room, RoomProgress } from './types.ts'
+import type { GameReport, GameState, HistoryItem, Player, Question, QuestionResult, Room, RoomProgress } from './types.ts'
 
 let pendingSession: Promise<string> | undefined
 
@@ -28,11 +28,18 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-export const createFallbackRoom = () => rpc<string>('create_room_from_quiz', {})
+export const createRoomFromQuiz = (quizId: string) =>
+  rpc<string>('create_room_from_quiz', { p_quiz_id: quizId })
 export const findMyRoom = (code: string) => rpc<string | null>('find_my_room', { p_code: code })
 export const joinRoom = (code: string, nickname: string) =>
   rpc<string>('join_room', { p_code: code, p_nickname: nickname })
 export const startGame = (roomId: string) => rpc<void>('start_game', { p_room_id: roomId })
+
+/** Convierte una sala propia y vacía en práctica individual, y la empieza. */
+export async function startSoloGame(code: string): Promise<void> {
+  await rpc<void>('start_solo', { p_room_id: await findMyRoom(code) })
+}
+
 export const submitAnswer = (roomId: string, index: number, choice: number) =>
   rpc<boolean>('submit_answer', { p_room_id: roomId, p_index: index, p_choice: choice })
 export const revealQuestion = (roomId: string, index: number) =>
@@ -41,6 +48,10 @@ export const nextQuestion = (roomId: string, index: number) =>
   rpc<void>('next_question', { p_room_id: roomId, p_index: index })
 export const getResults = (roomId: string) =>
   rpc<QuestionResult[]>('get_room_results', { p_room_id: roomId })
+
+export const getHistory = () => rpc<HistoryItem[]>('get_my_history', {})
+export const getGameReport = (roomId: string) =>
+  rpc<GameReport | null>('get_game_report', { p_room_id: roomId })
 
 /** Genera la trivia con IA y devuelve el código de la sala nueva. */
 export async function createAiRoom(topic: string): Promise<string> {

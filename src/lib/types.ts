@@ -5,6 +5,8 @@ export interface Room {
   id: string
   code: string
   host_id: string
+  quiz_id: string | null
+  is_solo: boolean
   topic: string
   monster: { name: string; taunt: string; palette: Palette }
   status: RoomStatus
@@ -60,4 +62,25 @@ export interface GameState {
   progress: RoomProgress
   /** Milisegundos que el reloj del servidor va por delante del de este dispositivo. */
   clockOffset: number
+}
+
+export type RankedPlayer = Pick<Player, 'id' | 'nickname' | 'score' | 'status'>
+
+export interface HistoryItem {
+  id: string
+  topic: string
+  created_at: string
+  question_count: number
+  games: { room_id: string; played_at: string; is_solo: boolean; players: number }[]
+}
+
+export interface GameReport {
+  topic: string
+  quiz_id: string | null
+  players: RankedPlayer[]
+  questions: {
+    text: string
+    correct: string
+    answers: { player_id: string; nickname: string; choice: string | null; is_correct: boolean }[]
+  }[]
 }
