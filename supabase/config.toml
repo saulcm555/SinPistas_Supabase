@@ -1,0 +1,5 @@
+project_id = "tszrsafskktubyiteike"
+
+# La función valida la sesión por su cuenta con auth.getUser().
+[functions.generate-quiz]
+verify_jwt = false
