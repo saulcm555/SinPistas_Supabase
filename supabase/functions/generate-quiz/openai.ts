@@ -9,6 +9,13 @@ export interface GeneratedQuiz {
   questions: DraftQuestion[]
 }
 
+/** Solo lleva el código del fallo: el mensaje de OpenAI puede incluir parte de la key. */
+export class OpenAiError extends Error {
+  constructor(status: number, code?: string) {
+    super(`OpenAI rechazó la solicitud (${status} ${code ?? "sin código"})`)
+  }
+}
+
 const text = { type: 'string' }
 
 function strictObject(properties: Record<string, unknown>) {
@@ -54,7 +61,7 @@ export async function generateQuiz(apiKey: string, topic: string, count: number)
       response_format: { type: 'json_schema', json_schema: { name: 'quiz', strict: true, schema: QUIZ_SCHEMA } },
     }),
   })
-  if (!response.ok) throw new Error(`OpenAI ${response.status}: ${await response.text()}`)
+  if (!response.ok) throw new OpenAiError(response.status, (await response.json().catch(() => null))?.error?.code)
 
   const content = (await response.json()).choices?.[0]?.message?.content
   if (!content) throw new Error('OpenAI no devolvió contenido')

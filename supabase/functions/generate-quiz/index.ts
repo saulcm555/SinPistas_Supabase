@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { auditQuestions } from './audit.ts'
-import { generateQuiz } from './openai.ts'
+import { generateQuiz, OpenAiError } from './openai.ts'
 
 const QUESTION_COUNT = 5
 const SPARE_QUESTIONS = 2
@@ -87,6 +87,7 @@ Deno.serve(async (request) => {
   } catch (error) {
     if (error instanceof HttpError) return reply({ error: error.message }, error.status)
     console.error(error)
+    if (error instanceof OpenAiError) return reply({ error: error.message }, 502)
     return reply({ error: 'No se pudo crear la trivia' }, 500)
   }
 })
