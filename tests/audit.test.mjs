@@ -18,6 +18,8 @@ test('descarta opciones duplicadas', () => assert.ok(!passes({ distractors: [' m
 test('descarta si faltan opciones', () => assert.ok(!passes({ distractors: ['Guayas'] })))
 test('descarta enunciados incompletos', () => assert.ok(!passes({ question: '¿Cuál?' })))
 test('descarta preguntas repetidas', () => assert.equal(auditQuestions([draft(), draft()]).length, 1))
+test('descarta otra pregunta con la misma respuesta', () =>
+  assert.equal(auditQuestions([draft(), draft({ question: '¿Qué provincia tiene por capital a Portoviejo?', correct: 'manabi' })]).length, 1))
 test('iguala el formato de las opciones', () =>
   assert.deepEqual(auditQuestions([draft({ correct: 'manabí.', distractors: ['guayas', 'El  Oro', 'azuay'] })])[0].distractors, ['Guayas', 'El Oro', 'Azuay']))
 test('acepta fechas y nombres cortos', () => assert.ok(passes({ question: '¿En qué año llegó el ser humano a la Luna?', correct: '1969', distractors: ['1957', '1972', '1981'] })))

@@ -85,7 +85,9 @@ function findAlerts({ correct, distractors }: DraftQuestion): string[] {
 
 /** Descarta las preguntas que delatan la respuesta y las repetidas, y anota alertas en las demás. */
 export function auditQuestions(drafts: DraftQuestion[]): AuditedQuestion[] {
-  const seen = new Set<string>()
+  const seenQuestions = new Set<string>()
+  // Dos preguntas con la misma respuesta suelen ser la misma, o una delata a la otra.
+  const seenAnswers = new Set<string>()
   return drafts
     .map((draft) => ({
       question: collapse(draft.question),
@@ -94,9 +96,11 @@ export function auditQuestions(drafts: DraftQuestion[]): AuditedQuestion[] {
       explanation: collapse(draft.explanation),
     }))
     .filter((draft) => {
-      const key = normalize(draft.question)
-      if (isRejected(draft) || seen.has(key)) return false
-      seen.add(key)
+      const question = normalize(draft.question)
+      const answer = withoutAccents(normalize(draft.correct))
+      if (isRejected(draft) || seenQuestions.has(question) || seenAnswers.has(answer)) return false
+      seenQuestions.add(question)
+      seenAnswers.add(answer)
       return true
     })
     .map((draft) => ({ ...draft, alerts: findAlerts(draft) }))

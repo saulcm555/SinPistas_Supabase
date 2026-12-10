@@ -65,7 +65,7 @@ async function buildQuiz(apiKey: string, topic: string, count: number): Promise<
   let questions: AuditedQuestion[] = []
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS && questions.length < count; attempt++) {
-    const draft = await generateQuiz(apiKey, topic, count - questions.length + SPARE_QUESTIONS)
+    const draft = await generateQuiz(apiKey, topic, count - questions.length + SPARE_QUESTIONS, questions.map(({ question }) => question))
     monster ??= draft.monster
     const approved = await reviewQuestions(apiKey, auditQuestions(draft.questions))
     // Se vuelve a auditar el conjunto para quitar repetidas entre intentos.
@@ -125,6 +125,9 @@ Deno.serve(async (request) => {
   } catch (error) {
     if (error instanceof HttpError) return reply({ error: error.message }, error.status)
     console.error(error)
+    if (error instanceof OpenAiError && error.isOverloaded) {
+      return reply({ error: 'La IA está saturada. Inténtalo de nuevo o juega una trivia de tu historial.' }, 503)
+    }
     if (error instanceof OpenAiError) return reply({ error: error.message }, 502)
     return reply({ error: 'No se pudo crear la trivia' }, 500)
   }
