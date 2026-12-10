@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-night: #0b1026;
+  --color-panel: #182046;
+  --color-cream: #f4ead5;
+  --color-good: #3ddc84;
+  --color-bad: #ff5d5d;
+}
+
+body {
+  @apply min-h-svh bg-night text-cream antialiased;
+}
+
+.btn {
+  @apply rounded-lg bg-cream px-5 py-3 font-bold text-night disabled:opacity-50;
+}
+
+.field {
+  @apply w-full rounded-lg border-2 border-cream bg-panel px-4 py-3;
+}
+
+@keyframes battle-shake {
+  20%, 60% { transform: translateX(-8px); filter: brightness(2); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .battle-shake { animation: battle-shake 0.5s 2; }
+}
