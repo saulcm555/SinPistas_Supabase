@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
-import { nextQuestion, revealQuestion } from '../../lib/api.ts'
+import { useState } from 'react'
+import { nextQuestion } from '../../lib/api.ts'
 import type { GameState } from '../../lib/types.ts'
-
-const REVEAL_RETRY_MS = 1000
+import { useReveal } from './useReveal.ts'
 
 interface HostControlsOptions {
   game: GameState | undefined
@@ -18,17 +17,10 @@ export function useHostControls({ game, secondsLeft, refresh, enabled }: HostCon
 
   const roomId = game?.room.id
   const index = game?.room.current_index
-  const everyoneAnswered = game !== undefined && game.progress.answers >= game.progress.participants
+  const everyoneAnswered = game !== undefined && game.progress.participants > 0 && game.progress.answers >= game.progress.participants
   const shouldReveal = enabled && secondsLeft !== null && (secondsLeft === 0 || everyoneAnswered)
 
-  // reveal_question es idempotente y el servidor comprueba el tiempo: reintentar es seguro.
-  useEffect(() => {
-    if (!shouldReveal || roomId === undefined || index === undefined) return
-    const reveal = () => void revealQuestion(roomId, index).then(refresh, () => undefined)
-    reveal()
-    const timer = setInterval(reveal, REVEAL_RETRY_MS)
-    return () => clearInterval(timer)
-  }, [shouldReveal, roomId, index, refresh])
+  useReveal({ game, refresh, shouldReveal })
 
   async function act(action: () => Promise<void>) {
     setBusy(true)

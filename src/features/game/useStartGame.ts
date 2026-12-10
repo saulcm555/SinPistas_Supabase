@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { startSoloGame } from '../../lib/api.ts'
+import { FriendlyError, startSoloGame } from '../../lib/api.ts'
 
 export type GameMode = 'room' | 'solo'
 
@@ -17,8 +17,8 @@ export function useStartGame() {
       const code = await createRoom()
       if (mode === 'solo') await startSoloGame(code)
       navigate(mode === 'solo' ? `/j/${code}` : `/host/${code}`)
-    } catch {
-      setError('No se pudo crear la partida. Inténtalo otra vez.')
+    } catch (failure) {
+      setError(failure instanceof FriendlyError ? failure.message : 'No se pudo crear la partida. Inténtalo otra vez.')
     } finally {
       setBusy(false)
     }

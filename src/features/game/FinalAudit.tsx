@@ -37,7 +37,7 @@ export default function FinalAudit({ roomId, view }: FinalAuditProps) {
         <article key={result.text} className={`border-l-8 bg-panel p-4 ${!isPlayer ? 'border-option-a' : result.mine ? 'border-good' : 'border-bad'}`}>
           {isPlayer && (
             <p className={`text-sm font-bold ${result.mine ? 'text-good' : 'text-bad'}`}>
-              {result.mine ? '✓ Correcta' : result.mine === null ? '✗ Sin responder' : '✗ Incorrecta'}
+              {result.my_wildcard ? '★ Comodín usado' : result.mine ? '✓ Correcta' : result.mine === null ? '✗ Sin responder' : '✗ Incorrecta'}
             </p>
           )}
           <p className="font-bold">{result.text}</p>

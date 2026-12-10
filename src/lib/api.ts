@@ -1,3 +1,5 @@
+import { FunctionsHttpError } from '@supabase/supabase-js'
+import type { Rules } from '../domain/rules.ts'
 import { getSupabase } from './supabase.ts'
 import type { GameReport, GameState, HistoryItem, Player, Question, QuestionResult, Room, RoomProgress } from './types.ts'
 
@@ -42,6 +44,21 @@ export async function startSoloGame(code: string): Promise<void> {
 
 export const submitAnswer = (roomId: string, index: number, choice: number) =>
   rpc<boolean>('submit_answer', { p_room_id: roomId, p_index: index, p_choice: choice })
+/** Da la pregunta por correcta gastando el comodín. */
+export const playWildcard = (roomId: string, index: number) =>
+  rpc<boolean>('use_wildcard', { p_room_id: roomId, p_index: index })
+export const updateSettings = (roomId: string, rules: Rules) =>
+  rpc<void>('update_settings', {
+    p_room_id: roomId,
+    p_seconds: rules.seconds,
+    p_hearts: rules.hearts,
+    p_error_cost: rules.errorCost,
+    p_timeout_cost: rules.timeoutCost,
+    p_eliminates: rules.eliminates,
+    p_fast_slots: rules.fastSlots,
+    p_wildcard_threshold: rules.wildcardThreshold,
+    p_ko_mode: rules.koMode,
+  })
 export const revealQuestion = (roomId: string, index: number) =>
   rpc<void>('reveal_question', { p_room_id: roomId, p_index: index })
 export const nextQuestion = (roomId: string, index: number) =>
@@ -53,14 +70,25 @@ export const getHistory = () => rpc<HistoryItem[]>('get_my_history', {})
 export const getGameReport = (roomId: string) =>
   rpc<GameReport | null>('get_game_report', { p_room_id: roomId })
 
+export interface QuizOptions {
+  topic: string
+  count: number
+  seconds: number
+}
+
+/** Error cuyo mensaje se puede mostrar tal cual al usuario. */
+export class FriendlyError extends Error {}
+
 /** Genera la trivia con IA y devuelve el código de la sala nueva. */
-export async function createAiRoom(topic: string): Promise<string> {
+export async function createAiRoom(options: QuizOptions): Promise<string> {
   await ensureSession()
-  const { data, error } = await getSupabase().functions.invoke<{ code?: string }>('generate-quiz', {
-    body: { topic },
-  })
-  if (error || !data?.code) throw error ?? new Error('La IA no devolvió una trivia')
-  return data.code
+  const { data, error } = await getSupabase().functions.invoke<{ code?: string }>('generate-quiz', { body: options })
+  if (data?.code) return data.code
+  if (error instanceof FunctionsHttpError) {
+    const body: { error?: string } | null = await error.context.json().catch(() => null)
+    if (body?.error) throw new FriendlyError(body.error)
+  }
+  throw error ?? new Error('La IA no devolvió una trivia')
 }
 
 export async function loadGame(roomId: string): Promise<GameState> {
@@ -73,7 +101,7 @@ export async function loadGame(roomId: string): Promise<GameState> {
   const [playersResult, questionResult, progress] = await Promise.all([
     db
       .from('players')
-      .select('id, user_id, nickname, joined_at, score, hearts, status, last_result')
+      .select('id, user_id, nickname, joined_at, score, hearts, fast_count, wildcards, status, last_result')
       .eq('room_id', roomId)
       .order('score', { ascending: false })
       .order('joined_at')

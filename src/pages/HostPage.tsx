@@ -1,22 +1,33 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { Navigate } from 'react-router'
+import { loadHero } from '../features/battle/heroes.ts'
 import BattleScene from '../features/battle/BattleScene.tsx'
 import AnswerOptions from '../features/game/AnswerOptions.tsx'
 import FinalAudit from '../features/game/FinalAudit.tsx'
 import Ranking from '../features/game/Ranking.tsx'
+import RulesPanel from '../features/game/RulesPanel.tsx'
 import TimerBar from '../features/game/TimerBar.tsx'
 import { useGame } from '../features/game/useGame.ts'
 import { useHostControls } from '../features/game/useHostControls.ts'
 import { useSecondsLeft } from '../features/game/useSecondsLeft.ts'
 import ReplayButtons from '../features/history/ReplayButtons.tsx'
 import RoomAnswers from '../features/history/RoomAnswers.tsx'
-import { startGame, startSoloGame } from '../lib/api.ts'
+import { startGame, startSoloGame, updateSettings } from '../lib/api.ts'
 import type { Player } from '../lib/types.ts'
 import PageShell from './PageShell.tsx'
 
-/** En el proyector la sala golpea si al menos alguien acertó. */
-const roomResult = (players: Player[]) =>
-  players.some((player) => player.last_result === 'crit' || player.last_result === 'hit') ? 'hit' : 'miss'
+const HITS: ReadonlySet<Player['last_result']> = new Set(['crit', 'hit', 'wildcard'])
+
+/** La ronda vista desde el proyector: la sala golpea si al menos alguien acertó. */
+function roundSummary(players: Player[]) {
+  const played = players.filter((player) => player.last_result !== null)
+  const hits = played.filter((player) => HITS.has(player.last_result)).length
+  const crits = played.filter((player) => player.last_result === 'crit').length
+  return {
+    result: crits > 0 ? 'crit' : hits > 0 ? 'hit' : 'miss',
+    text: `${hits} ataques · ${crits} críticos · ${played.length - hits} fallos`,
+  } as const
+}
 
 export default function HostPage({ code }: { code: string }) {
   const { game, error, refresh, notMember } = useGame(code)
@@ -30,6 +41,7 @@ export default function HostPage({ code }: { code: string }) {
 
   const { room, players, question, progress } = game
   const isReveal = room.status === 'reveal'
+  const round = isReveal ? roundSummary(players) : null
 
   return (
     <PageShell title={room.topic} wide>
@@ -45,7 +57,6 @@ export default function HostPage({ code }: { code: string }) {
             <p className="font-sans text-5xl font-extrabold tracking-widest text-gold">{room.code}</p>
           </section>
           <section className="panel flex flex-col gap-4">
-            <p>{room.question_count} preguntas · {room.seconds} s cada una · {room.max_hearts} corazones</p>
             <h2 className="heading">Jugadores: {players.length}</h2>
             <ul className="flex flex-1 flex-wrap content-start gap-2">
               {players.map((player) => (
@@ -64,12 +75,16 @@ export default function HostPage({ code }: { code: string }) {
               </button>
             )}
           </section>
+          <div className="md:col-span-2">
+            <RulesPanel room={room} playerCount={players.length} disabled={controls.busy}
+              onChange={(rules) => void controls.act(() => updateSettings(room.id, rules))} />
+          </div>
         </div>
       )}
 
       {room.status !== 'lobby' && (
-        <BattleScene eventId={room.reveal_event_id} monster={room.monster} monsterHp={room.monster_hp}
-          result={isReveal ? roomResult(players) : null} />
+        <BattleScene sceneId={room.id} eventId={room.reveal_event_id} monster={room.monster} monsterHp={room.monster_hp}
+          result={round?.result ?? null} summary={round?.text} hero={{ id: loadHero(), name: 'Equipo' }} />
       )}
 
       {(room.status === 'question' || isReveal) && question && (

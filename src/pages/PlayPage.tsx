@@ -1,64 +1,79 @@
-import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import BattleScene from '../features/battle/BattleScene.tsx'
-import AnswerOptions from '../features/game/AnswerOptions.tsx'
+import { describeRules, roomRules } from '../domain/rules.ts'
+import BattleScene, { type HeroStatus } from '../features/battle/BattleScene.tsx'
+import { loadHero } from '../features/battle/heroes.ts'
 import FinalAudit from '../features/game/FinalAudit.tsx'
-import Hearts from '../features/game/Hearts.tsx'
-import TimerBar from '../features/game/TimerBar.tsx'
+import JoinForm from '../features/game/JoinForm.tsx'
+import QuestionPanel from '../features/game/QuestionPanel.tsx'
 import { useGame } from '../features/game/useGame.ts'
 import { useHostControls } from '../features/game/useHostControls.ts'
+import { useReveal } from '../features/game/useReveal.ts'
 import { useSecondsLeft } from '../features/game/useSecondsLeft.ts'
 import ReplayButtons from '../features/history/ReplayButtons.tsx'
-import { joinRoom, submitAnswer } from '../lib/api.ts'
-import type { GameState, Player } from '../lib/types.ts'
+import type { Player, Room } from '../lib/types.ts'
 import PageShell from './PageShell.tsx'
 
-type LastResult = NonNullable<Player['last_result']>
+/** Si el anfitrión se desconecta, un jugador revela cuando el tiempo ya venció. */
+const HOST_ABSENT_MS = 4000
 
-const RESULT_TEXT: Record<LastResult, string> = {
-  crit: '¡Correcto y rápido! +150',
-  hit: '¡Correcto! +100',
-  miss: 'Incorrecto',
-  timeout: 'Se acabó el tiempo',
+function heroStatus(room: Room, me: Player): HeroStatus {
+  return {
+    id: loadHero(),
+    name: me.nickname,
+    hearts: room.eliminates || room.is_solo ? { now: me.hearts, max: room.max_hearts } : undefined,
+    wildcard: room.wildcard_threshold === null
+      ? undefined
+      : { isReady: me.wildcards > 0, fastCount: me.fast_count, needed: room.wildcard_threshold },
+    isOut: me.status === 'out',
+  }
 }
-const isRight = (result: LastResult | null) => result === 'crit' || result === 'hit'
 
 export default function PlayPage({ code }: { code: string }) {
   const { game, error, refresh, findRoom, notMember } = useGame(code)
   const secondsLeft = useSecondsLeft(game)
   const isSoloHost = game !== undefined && game.room.is_solo && game.userId === game.room.host_id
   const controls = useHostControls({ game, secondsLeft, refresh, enabled: isSoloHost })
+  useReveal({ game, refresh, shouldReveal: !isSoloHost && secondsLeft === 0, delayMs: HOST_ABSENT_MS })
 
   const me = game?.players.find((player) => player.user_id === game.userId)
   if (notMember || (game && !me)) {
-    return <JoinForm code={code} onJoined={async () => { await findRoom(); await refresh() }} />
+    return (
+      <PageShell>
+        <JoinForm code={code} onJoined={async () => { await findRoom(); await refresh() }} />
+      </PageShell>
+    )
   }
   if (!game || !me) return <PageShell title={error || 'Cargando…'} />
 
-  const { room, players } = game
+  const { room, players, progress } = game
   const place = players.indexOf(me) + 1
   const isPlaying = room.status === 'question' || room.status === 'reveal'
 
   return (
-    <PageShell>
+    <PageShell compact={isPlaying}>
       {(error || controls.error) && <p role="alert" className="text-bad">{controls.error || error}</p>}
 
       {room.status === 'lobby' && (
-        <section className="panel space-y-3 text-center">
+        <section className="panel space-y-4">
           <h1 className="heading">¡Estás dentro, {me.nickname}!</h1>
-          <p>Espera a que el anfitrión empiece.</p>
-          <p className="opacity-80">{players.length} en la sala · {room.question_count} preguntas</p>
+          <p>Espera a que el anfitrión empiece. Hay {players.length} en la sala.</p>
+          <h2 className="font-bold">Reglas de esta sala</h2>
+          <ul className="list-inside list-disc text-base">
+            <li>{room.question_count} preguntas</li>
+            {describeRules(roomRules(room)).map((rule) => <li key={rule}>{rule}</li>)}
+          </ul>
         </section>
       )}
 
       {isPlaying && (
         <>
-          <div className="flex items-center justify-between gap-3 font-semibold">
-            {room.is_solo ? <span>Práctica</span> : <Hearts hearts={me.hearts} max={room.max_hearts} />}
+          <p className="flex justify-between text-base font-semibold">
+            <span>Pregunta {room.current_index + 1} de {room.question_count}</span>
             <span>{me.score} puntos{!room.is_solo && ` · puesto ${place}`}</span>
-          </div>
-          <BattleScene eventId={room.reveal_event_id} monster={room.monster} monsterHp={room.monster_hp}
-            result={room.status === 'reveal' ? me.last_result : null} />
+          </p>
+          <BattleScene sceneId={room.id} eventId={room.reveal_event_id} monster={room.monster} monsterHp={room.monster_hp}
+            result={room.status === 'reveal' ? me.last_result : null} hero={heroStatus(room, me)}
+            isCharging={room.status === 'question' && (progress.my_choice !== null || progress.my_wildcard)} />
           <QuestionPanel key={room.current_index} game={game} me={me} secondsLeft={secondsLeft} onAnswered={refresh} />
           {isSoloHost && room.status === 'reveal' && (
             <button className="btn sticky bottom-4" disabled={controls.busy} onClick={() => void controls.next()}>
@@ -82,99 +97,6 @@ export default function PlayPage({ code }: { code: string }) {
           <Link to="/" className="text-center underline">Crear otra trivia</Link>
         </>
       )}
-    </PageShell>
-  )
-}
-
-interface QuestionPanelProps {
-  game: GameState
-  me: Player
-  secondsLeft: number | null
-  onAnswered: () => Promise<void>
-}
-
-/** Se monta una vez por pregunta (key), así la elección pendiente nunca pasa a la siguiente. */
-function QuestionPanel({ game, me, secondsLeft, onAnswered }: QuestionPanelProps) {
-  const { room, question, progress } = game
-  const [pendingChoice, setPendingChoice] = useState<number | null>(null)
-  const [error, setError] = useState('')
-
-  if (!question || question.idx !== room.current_index) return <p>Cargando pregunta…</p>
-
-  const choice = pendingChoice ?? progress.my_choice
-  const isReveal = room.status === 'reveal'
-  const isOut = me.status === 'out'
-  const joinedLate = room.question_started_at !== null && me.joined_at > room.question_started_at
-
-  async function answer(selected: number) {
-    setPendingChoice(selected)
-    setError('')
-    try {
-      await submitAnswer(room.id, room.current_index, selected)
-      await onAnswered()
-    } catch {
-      setPendingChoice(null)
-      setError('No se registró tu respuesta.')
-    }
-  }
-
-  function status() {
-    if (isReveal) return me.last_result ? RESULT_TEXT[me.last_result] : isOut ? 'Estás K.O.' : 'Juegas desde la siguiente pregunta'
-    if (isOut) return 'Estás K.O.: mira la batalla desde aquí'
-    if (joinedLate) return 'Juegas desde la siguiente pregunta'
-    if (choice !== null) return 'Respuesta registrada · ataque cargado'
-    return secondsLeft === 0 ? 'Se acabó el tiempo' : 'Elige tu respuesta'
-  }
-
-  return (
-    <>
-      {secondsLeft !== null && <TimerBar secondsLeft={secondsLeft} total={room.seconds} />}
-      <div>
-        <p className="text-base opacity-80">Pregunta {room.current_index + 1} de {room.question_count}</p>
-        <h1 className="text-xl font-extrabold sm:text-2xl">{question.text}</h1>
-      </div>
-      <AnswerOptions options={question.options} choice={choice} correctIndex={room.revealed_correct_index}
-        disabled={room.status !== 'question' || isOut || joinedLate || choice !== null || secondsLeft === 0}
-        onAnswer={(selected) => void answer(selected)} />
-      <div className={isReveal ? `anim-pop border-l-8 bg-panel p-4 ${isRight(me.last_result) ? 'border-good' : 'border-bad'}` : 'text-center'}>
-        <p aria-live="polite" className={`font-bold ${error ? 'text-bad' : ''}`}>{error || status()}</p>
-        {isReveal && <p className="mt-1 text-base">{room.revealed_explanation}</p>}
-      </div>
-    </>
-  )
-}
-
-function JoinForm({ code, onJoined }: { code: string; onJoined: () => Promise<void> }) {
-  const [nickname, setNickname] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function join(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await joinRoom(code, nickname)
-      await onJoined()
-    } catch {
-      setError('No se pudo unir a la sala. Revisa el código.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <PageShell>
-      <form onSubmit={join} className="panel my-auto space-y-4">
-        <h1 className="heading">Sala {code.toUpperCase()}</h1>
-        <input className="field" aria-label="Tu apodo" placeholder="Tu apodo" maxLength={16} required pattern=".*\S.*"
-          value={nickname} onChange={(e) => setNickname(e.target.value)} />
-        <p className="text-sm opacity-80">
-          La sala verá tu apodo y tus puntos. Al terminar, el anfitrión también verá tus respuestas.
-        </p>
-        <button className="btn w-full" disabled={busy}>{busy ? 'Entrando…' : 'Entrar a jugar'}</button>
-        {error && <p role="alert" className="text-bad">{error}</p>}
-      </form>
     </PageShell>
   )
 }

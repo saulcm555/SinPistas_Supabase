@@ -1,57 +1,127 @@
-import type { Palette, Player } from '../../lib/types.ts'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { readSession, writeSession } from '../../lib/storage.ts'
+import type { Player, Room } from '../../lib/types.ts'
+import './battle.css'
+import HeartRow from './HeartRow.tsx'
+import { heroImage, type HeroId } from './heroes.ts'
+import { monsterImage } from './monsters.ts'
 import PixelSprite from './PixelSprite.tsx'
-import { HERO, HERO_COLORS, MONSTER, MONSTER_COLORS } from './sprites.ts'
+import { SCENERY } from './scenery.ts'
 
 export type BattleResult = NonNullable<Player['last_result']>
 
+export interface HeroStatus {
+  id: HeroId
+  name: string
+  /** Sin corazones cuando la sala no elimina jugadores. */
+  hearts?: { now: number; max: number }
+  wildcard?: { isReady: boolean; fastCount: number; needed: number }
+  isOut?: boolean
+}
+
 interface BattleSceneProps {
-  /** Cambia en cada revelación para repetir la animación. */
+  /** Distingue las partidas para no repetir una animación al recargar. */
+  sceneId: string
+  /** Aumenta en cada revelación. */
   eventId: number
-  monster: { name: string; taunt: string; palette: Palette }
+  monster: Room['monster']
   monsterHp: number
   result: BattleResult | null
+  hero: HeroStatus
+  isCharging?: boolean
+  /** Resumen de la ronda, para la pantalla del anfitrión. */
+  summary?: string
 }
 
-const HIT_LABEL: Record<BattleResult, string> = {
-  crit: '¡Crítico!',
-  hit: '¡Golpe!',
-  miss: '¡Fallo!',
-  timeout: '¡Tarde!',
+const SHOUT: Record<BattleResult, string> = {
+  crit: '¡CRÍTICO!',
+  hit: '¡GOLPE!',
+  wildcard: '¡COMODÍN!',
+  miss: '¡FALLO!',
+  timeout: '¡TARDE!',
 }
-const LOW_HP = 30
+const POWER_COLOR: Record<BattleResult, string> = {
+  crit: '#ffcb3d',
+  hit: '#5b9dff',
+  wildcard: '#4ade80',
+  miss: '#c94bd8',
+  timeout: '#ff4d4d',
+}
+const HERO_WINS: ReadonlySet<BattleResult> = new Set(['crit', 'hit', 'wildcard'])
+const STRONG: ReadonlySet<BattleResult> = new Set(['crit', 'timeout', 'wildcard'])
 
-export default function BattleScene({ eventId, monster, monsterHp, result }: BattleSceneProps) {
+const hpColor = (hp: number) => (hp > 50 ? 'bg-[#2fb85a]' : hp > 20 ? 'bg-[#f0a51c]' : 'bg-[#e8424f]')
+
+/** true solo la primera vez que este dispositivo ve el evento: recargar no repite el ataque. */
+function useIsNewEvent(sceneId: string, eventId: number): boolean {
+  const key = `battle:${sceneId}`
+  const [isNew] = useState(() => readSession(key) !== String(eventId))
+  useEffect(() => writeSession(key, String(eventId)), [key, eventId])
+  return isNew
+}
+
+export default function BattleScene(props: BattleSceneProps) {
+  const { monster, hero, monsterHp, summary } = props
   const hp = Math.ceil(monsterHp)
-  const isDefeated = hp === 0
-  const heroAttacks = result === 'crit' || result === 'hit'
-  const heroAnimation = result === null ? 'anim-bob' : heroAttacks ? 'anim-lunge-right' : 'anim-shake'
-  const monsterAnimation = result === null ? 'anim-bob' : heroAttacks ? 'anim-shake' : 'anim-lunge-left'
 
   return (
-    <section className="panel p-3 sm:p-4" aria-label={`Batalla contra ${monster.name}`}>
-      <div className="mb-3 flex items-center gap-3">
-        <p className="min-w-0 flex-1 truncate font-pixel text-xs">{monster.name}</p>
-        <div className="h-4 w-2/5 border-2 border-cream bg-night">
-          <div className={`h-full transition-all duration-700 ${hp > LOW_HP ? 'bg-good' : 'bg-bad'}`} style={{ width: `${hp}%` }} />
+    <section className={`battle-scene ${props.result ? 'is-animated' : ''}`} aria-label={`Batalla contra ${monster.name}`}>
+      <PixelSprite image={SCENERY} />
+      <BattleStage key={props.eventId} {...props} />
+
+      <div className="battle-hud battle-hud-monster">
+        <p className="truncate">{monster.name}</p>
+        <div className="mt-1 flex items-center gap-2">
+          <div className="h-[1em] flex-1 border-2 border-night bg-[#6b6353]">
+            <div className={`battle-hp h-full ${hpColor(hp)}`} style={{ width: `${hp}%` }} />
+          </div>
+          <span>{hp}</span>
         </div>
-        <p className="w-9 text-right font-pixel text-xs">{hp}</p>
       </div>
-      <div key={eventId} className="flex items-end justify-between px-4">
-        <PixelSprite sprite={HERO} colors={HERO_COLORS} className={`h-16 sm:h-20 ${heroAnimation}`} />
-        {result ? (
-          <p className={`anim-pop self-center font-pixel text-sm sm:text-base ${heroAttacks ? 'text-gold' : 'text-bad'}`}>
-            {HIT_LABEL[result]}
-          </p>
-        ) : (
-          <p className="max-w-[45%] self-center text-center text-sm italic opacity-80">
-            {isDefeated ? '¡Derrotado!' : `“${monster.taunt}”`}
-          </p>
-        )}
-        <div className={isDefeated ? 'rotate-180 opacity-40' : ''}>
-          <PixelSprite sprite={MONSTER} colors={MONSTER_COLORS[monster.palette] ?? MONSTER_COLORS.violet}
-            className={`h-16 sm:h-20 ${isDefeated ? '' : monsterAnimation}`} />
+
+      <div className="battle-hud battle-hud-hero">
+        <div className="flex justify-between gap-2">
+          <span className="truncate">{hero.name}</span>
+          {hero.wildcard && (
+            <span className="shrink-0" aria-label={hero.wildcard.isReady ? 'Comodín listo' : `Comodín: ${hero.wildcard.fastCount} de ${hero.wildcard.needed}`}>
+              {hero.wildcard.isReady ? '★ LISTO' : `★${hero.wildcard.fastCount}/${hero.wildcard.needed}`}
+            </span>
+          )}
         </div>
+        {hero.hearts && <div className="mt-1"><HeartRow hearts={hero.hearts.now} max={hero.hearts.max} /></div>}
+        {summary && <p className="mt-1">{summary}</p>}
       </div>
     </section>
+  )
+}
+
+/** Personajes y efectos. Se vuelve a montar en cada revelación para reiniciar las animaciones. */
+function BattleStage({ sceneId, eventId, monster, monsterHp, result, hero, isCharging = false }: BattleSceneProps) {
+  const isNew = useIsNewEvent(sceneId, eventId)
+  const attack = isNew ? result : null
+  const isDefeated = Math.ceil(monsterHp) === 0
+  const heroWins = attack !== null && HERO_WINS.has(attack)
+  const turn = attack === null ? '' : heroWins ? 'hero-attacks' : 'monster-attacks'
+  const monsterState = isDefeated ? (attack ? 'battle-faints' : 'is-defeated') : ''
+
+  return (
+    <div className={`battle-layer ${turn}`} style={{ '--power': POWER_COLOR[attack ?? 'hit'] } as CSSProperties}>
+      <div className={`battle-monster ${monsterState}`}>
+        <div className={isDefeated ? '' : 'battle-idle'}><PixelSprite image={monsterImage(monster.palette)} /></div>
+      </div>
+      <div className="battle-hero">
+        <div className={`${isCharging ? 'battle-charging' : ''} ${hero.isOut ? 'is-out' : ''}`}>
+          <PixelSprite image={heroImage(hero.id)} />
+        </div>
+      </div>
+      {attack && (
+        <>
+          <div className="battle-projectile" />
+          <div className={`battle-burst ${heroWins ? 'battle-burst-monster' : 'battle-burst-hero'}`} />
+          {STRONG.has(attack) && <div className="battle-flash" />}
+          <p className="battle-shout">{SHOUT[attack]}</p>
+        </>
+      )}
+    </div>
   )
 }

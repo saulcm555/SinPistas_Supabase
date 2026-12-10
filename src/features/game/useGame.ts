@@ -9,7 +9,8 @@ export function useGame(code: string) {
   const [roomId, setRoomId] = useState<string | null>()
   const [game, setGame] = useState<GameState>()
   const [error, setError] = useState('')
-  const latestRequest = useRef(0)
+  const isLoading = useRef(false)
+  const needsReload = useRef(false)
 
   const findRoom = useCallback(async () => {
     try {
@@ -20,19 +21,22 @@ export function useGame(code: string) {
     }
   }, [code])
 
+  /** Una carga a la vez: con red lenta, los avisos se juntan en una sola recarga posterior. */
   const refresh = useCallback(async () => {
     if (!roomId) return
-    const request = ++latestRequest.current
-    try {
-      const next = await loadGame(roomId)
-      // Descarta respuestas viejas que llegan después de una más nueva.
-      if (request === latestRequest.current) {
-        setGame(next)
+    needsReload.current = true
+    if (isLoading.current) return
+    isLoading.current = true
+    while (needsReload.current) {
+      needsReload.current = false
+      try {
+        setGame(await loadGame(roomId))
         setError('')
+      } catch {
+        setError('Reconectando…')
       }
-    } catch {
-      setError('Reconectando…')
     }
+    isLoading.current = false
   }, [roomId])
 
   useEffect(() => void findRoom(), [findRoom])

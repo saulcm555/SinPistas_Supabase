@@ -26,13 +26,13 @@ export default function AnswerOptions({ options, choice, correctIndex, onAnswer,
   }
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-2 gap-3">
       {options.map((option, i) => {
-        const className = `flex w-full items-center gap-3 border-4 border-night p-4 text-left text-lg font-bold text-night transition ${tone(i)}`
+        const className = `flex min-h-20 w-full items-center gap-2 border-4 border-night p-2 text-left text-base leading-tight font-bold sm:gap-3 sm:p-4 sm:text-lg text-night transition ${tone(i)}`
         const content = (
           <>
-            <span className="grid size-9 shrink-0 place-items-center bg-night font-pixel text-sm text-cream" aria-hidden>{LETTERS[i]}</span>
-            <span className="flex-1">{option}</span>
+            <span className="grid size-7 shrink-0 sm:size-9 place-items-center bg-night font-pixel text-xs text-cream" aria-hidden>{LETTERS[i]}</span>
+            <span className="min-w-0 flex-1 wrap-break-word">{option}</span>
             <span className="text-2xl" aria-hidden>{mark(i)}</span>
           </>
         )

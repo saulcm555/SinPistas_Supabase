@@ -7,6 +7,12 @@ export interface Room {
   host_id: string
   quiz_id: string | null
   is_solo: boolean
+  error_cost: number
+  timeout_cost: number
+  eliminates: boolean
+  fast_slots: number
+  wildcard_threshold: number | null
+  ko_mode: 'honor' | 'watch'
   topic: string
   monster: { name: string; taunt: string; palette: Palette }
   status: RoomStatus
@@ -28,8 +34,10 @@ export interface Player {
   joined_at: string
   score: number
   hearts: number
+  fast_count: number
+  wildcards: number
   status: 'active' | 'out'
-  last_result: 'crit' | 'hit' | 'miss' | 'timeout' | null
+  last_result: 'crit' | 'hit' | 'miss' | 'timeout' | 'wildcard' | null
 }
 
 export interface Question {
@@ -43,6 +51,7 @@ export interface RoomProgress {
   participants: number
   answers: number
   my_choice: number | null
+  my_wildcard: boolean
 }
 
 export interface QuestionResult {
@@ -52,6 +61,7 @@ export interface QuestionResult {
   alerts: string[]
   accuracy: number | null
   mine: boolean | null
+  my_wildcard: boolean
 }
 
 export interface GameState {
