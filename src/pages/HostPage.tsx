@@ -42,7 +42,7 @@ export default function HostPage({ code }: { code: string }) {
             <div className="bg-white p-4">
               <QRCodeSVG value={`${window.location.origin}/j/${room.code}`} size={240} title="Código QR para entrar" />
             </div>
-            <p className="font-pixel text-3xl text-gold">{room.code}</p>
+            <p className="font-sans text-5xl font-extrabold tracking-widest text-gold">{room.code}</p>
           </section>
           <section className="panel flex flex-col gap-4">
             <p>{room.question_count} preguntas · {room.seconds} s cada una · {room.max_hearts} corazones</p>
